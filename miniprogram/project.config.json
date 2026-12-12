@@ -1,0 +1,6 @@
+{
+  "appid": "touristappid",
+  "projectname": "video-save",
+  "compileType": "miniprogram",
+  "setting": {"es6": true, "urlCheck": true}
+}

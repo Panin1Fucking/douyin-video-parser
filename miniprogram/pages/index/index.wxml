@@ -1,0 +1,13 @@
+<view class="page">
+  <view class="title">保存喜欢的视频</view>
+  <view class="subtitle">粘贴抖音分享内容，获取视频后保存到相册</view>
+  <textarea maxlength="2000" placeholder="在这里粘贴分享链接或整段分享文案" value="{{text}}" bindinput="onInput" />
+  <button type="primary" loading="{{busy}}" disabled="{{busy || saving}}" bindtap="parse">解析视频</button>
+  <view class="error" wx:if="{{error}}">{{error}}</view>
+  <view class="card" wx:if="{{video}}">
+    <view class="video-title">{{video.title}}</view>
+    <video src="{{video.url}}" controls />
+    <button loading="{{saving}}" disabled="{{saving || busy}}" bindtap="save">{{saving ? '正在保存…' : '保存到相册'}}</button>
+  </view>
+  <view class="notice">请仅保存本人作品或已获作者许可的视频。部分视频可能因平台限制无法解析。</view>
+</view>

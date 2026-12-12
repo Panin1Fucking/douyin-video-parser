@@ -1,0 +1,5 @@
+{
+  "pages": ["pages/index/index"],
+  "window": {"navigationBarTitleText": "视频保存", "navigationBarBackgroundColor": "#f5f7fa"},
+  "style": "v2"
+}

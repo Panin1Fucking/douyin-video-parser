@@ -221,3 +221,9 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Video save project
+__pycache__/
+.venv/
+server/cache/
+project.private.config.json
