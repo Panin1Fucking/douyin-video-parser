@@ -34,6 +34,7 @@ class WebsiteTest(unittest.TestCase):
         self.assertIn('Cookie', web.failure_message(Exception('Fresh cookies are needed')))
         self.assertIn('403', web.failure_message(Exception('HTTP Error 403: Forbidden')))
         self.assertNotIn('secret', web.failure_message(Exception('secret-url')))
+        self.assertIn('配置错误', web.failure_message(web.CookieConfigurationError('单行值格式无效')))
 
     def test_login_and_download_flow(self):
         client = web.app.test_client()

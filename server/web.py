@@ -20,11 +20,14 @@ jobs = {}
 slots = threading.BoundedSemaphore(2)
 pool = ThreadPoolExecutor(max_workers=2)
 
+class CookieConfigurationError(ValueError):
+    pass
+
 def cookie_source():
     configured = os.environ.get('DOUYIN_COOKIE_FILE')
     path = Path(configured or '/etc/secrets/douyin-cookies.txt')
     if configured and not path.is_file():
-        raise ValueError('Cookie 文件不存在，请检查 Render Secret Files 配置')
+        raise CookieConfigurationError('DOUYIN_COOKIE_FILE 指向的文件不存在。使用单行方式时请移除该路径变量，并设置 DOUYIN_COOKIE。')
     return path if path.is_file() else None
 
 def prepare_cookies(directory):
@@ -34,18 +37,18 @@ def prepare_cookies(directory):
         if raw.lower().startswith('cookie:'):
             raw = raw.split(':', 1)[1].strip()
         if any(character in raw for character in ('\r', '\n', '\t')):
-            raise ValueError('Cookie 应为请求头中的单行值')
+            raise CookieConfigurationError('DOUYIN_COOKIE 包含换行或制表符。请只粘贴请求标头 Cookie 的单行值，不要粘贴整组标头或 Cookie 表格。')
         jar = MozillaCookieJar(str(destination))
         for part in raw.split(';'):
             if not part.strip():
                 continue
             name, separator, value = part.strip().partition('=')
             if not separator or not name or any(c.isspace() for c in name):
-                raise ValueError('Cookie 格式无效')
+                raise CookieConfigurationError('DOUYIN_COOKIE 格式不正确。应为 name=value; name=value，不要填变量名、文件路径或 Copy as cURL 内容。')
             jar.set_cookie(Cookie(0, name, value, None, False, '.douyin.com', True,
                                   True, '/', True, True, None, True, None, None, {}))
         if not list(jar):
-            raise ValueError('Cookie 为空')
+            raise CookieConfigurationError('DOUYIN_COOKIE 没有有效的 Cookie 记录。')
         jar.save(ignore_discard=True, ignore_expires=True)
         return destination
     source = cookie_source()
@@ -55,6 +58,8 @@ def prepare_cookies(directory):
     return None
 
 def failure_message(error):
+    if isinstance(error, CookieConfigurationError):
+        return '配置错误：' + str(error)
     detail = str(error).lower()
     if 'cookie' in detail:
         return '解析失败：Cookie 未配置、已失效或不被抖音接受。请更新 Render 中的 DOUYIN_COOKIE（或 Cookie 私密文件）后重试。'
@@ -115,6 +120,8 @@ def download(token, url):
             path.unlink(missing_ok=True)
         # Never expose exception text: it can contain signed media URLs.
         app.logger.warning('Video task %s failed (%s)', token, type(error).__name__)
+        if isinstance(error, CookieConfigurationError):
+            app.logger.warning('Cookie configuration: %s', error)
         jobs[token].update(status='error', error=failure_message(error))
     finally:
         slots.release()
