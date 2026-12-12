@@ -7,6 +7,20 @@ import web
 
 
 class WebsiteTest(unittest.TestCase):
+    def test_header_cookie_conversion(self):
+        import tempfile
+        from http.cookiejar import MozillaCookieJar
+        with tempfile.TemporaryDirectory() as directory:
+            with patch.dict(os.environ, {'DOUYIN_COOKIE': 'Cookie: alpha=value==; beta=two'}):
+                path = web.prepare_cookies(directory)
+                jar = MozillaCookieJar(str(path))
+                jar.load(ignore_discard=True, ignore_expires=True)
+                self.assertEqual({c.name: c.value for c in jar}, {'alpha': 'value==', 'beta': 'two'})
+                self.assertTrue(all(c.domain == '.douyin.com' for c in jar))
+            with patch.dict(os.environ, {'DOUYIN_COOKIE': 'alpha=x\nother=y'}):
+                with self.assertRaises(ValueError):
+                    web.prepare_cookies(directory)
+
     def test_cookie_configuration_and_errors(self):
         import tempfile
         from pathlib import Path

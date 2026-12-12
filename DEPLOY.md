@@ -2,6 +2,18 @@
 
 ## 配置抖音 Cookie
 
+### Edge F12 单行方式（推荐）
+
+1. 在 Edge 打开抖音，按 F12，选择 **网络 / Network**，然后刷新抖音页面。
+2. 选择域名为 `www.douyin.com` 的页面请求，或 Fetch/XHR 中的抖音请求，在 **标头 / Headers → 请求标头 / Request Headers** 中找到 `Cookie`。
+3. 只复制该字段的值，即 `名称=值; 名称=值` 这一整行。不要复制响应中的 Set-Cookie，也不要复制全部请求标头或 Copy as cURL。
+4. Render 服务的 **Environment → Environment Variables → Edit → Add Environment Variable**：Key 填 `DOUYIN_COOKIE`，Value 粘贴刚才的一整行，保存并重新部署。
+5. 等待 Live 后重新测试。如果没有 Cookie 字段，请确认选择了已完成的抖音域名请求，且打开 F12 后已经刷新页面。
+
+该变量只在服务端读取，会转换成仅限 `.douyin.com` 的临时 Cookie 文件，不作为全局请求头发送到视频 CDN。`DOUYIN_COOKIE` 优先于下方私密文件配置。不要把真实值写到 render.yaml 或 GitHub。
+
+### 文件方式（可选）
+
 1. 在电脑浏览器访问抖音并确认视频可以播放。使用你信任的 Cookie 导出工具，仅导出 douyin.com 域名，选择 **Netscape cookies.txt** 格式；JSON 或请求头中的一行 Cookie 字符串不适用。可先尝试访客会话。
 2. 在 Render 的 video-save 服务页面，进入 **Environment → Secret Files → Add Secret File**。
 3. Filename 填 `douyin-cookies.txt`（不带目录）；Contents 粘贴导出文件的全部文本，包括 `# Netscape HTTP Cookie File` 文件头及后续记录。

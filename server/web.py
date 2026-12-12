@@ -1,4 +1,5 @@
 import hmac
+from http.cookiejar import Cookie, MozillaCookieJar
 import os
 import secrets
 import shutil
@@ -26,10 +27,37 @@ def cookie_source():
         raise ValueError('Cookie 文件不存在，请检查 Render Secret Files 配置')
     return path if path.is_file() else None
 
+def prepare_cookies(directory):
+    raw = os.environ.get('DOUYIN_COOKIE', '').strip()
+    destination = Path(directory) / 'cookies.txt'
+    if raw:
+        if raw.lower().startswith('cookie:'):
+            raw = raw.split(':', 1)[1].strip()
+        if any(character in raw for character in ('\r', '\n', '\t')):
+            raise ValueError('Cookie 应为请求头中的单行值')
+        jar = MozillaCookieJar(str(destination))
+        for part in raw.split(';'):
+            if not part.strip():
+                continue
+            name, separator, value = part.strip().partition('=')
+            if not separator or not name or any(c.isspace() for c in name):
+                raise ValueError('Cookie 格式无效')
+            jar.set_cookie(Cookie(0, name, value, None, False, '.douyin.com', True,
+                                  True, '/', True, True, None, True, None, None, {}))
+        if not list(jar):
+            raise ValueError('Cookie 为空')
+        jar.save(ignore_discard=True, ignore_expires=True)
+        return destination
+    source = cookie_source()
+    if source:
+        shutil.copyfile(source, destination)
+        return destination
+    return None
+
 def failure_message(error):
     detail = str(error).lower()
     if 'cookie' in detail:
-        return '解析失败：Cookie 未配置、已失效或不被抖音接受。请更新 Render 中的 douyin-cookies.txt 后重试。'
+        return '解析失败：Cookie 未配置、已失效或不被抖音接受。请更新 Render 中的 DOUYIN_COOKIE（或 Cookie 私密文件）后重试。'
     if '403' in detail or 'forbidden' in detail:
         return '解析失败：抖音拒绝服务器访问（403）。即使配置 Cookie，也可能受服务器 IP 限制。'
     if '视频过大' in detail or '100mb' in detail:
@@ -74,10 +102,8 @@ def download(token, url):
         # yt-dlp writes its cookie jar on exit. Copy read-only Render secrets
         # into an isolated temporary directory for each concurrent task.
         with tempfile.TemporaryDirectory(prefix='douyin-session-') as temporary:
-            source = cookie_source()
-            if source:
-                cookie_copy = Path(temporary) / 'cookies.txt'
-                shutil.copyfile(source, cookie_copy)
+            cookie_copy = prepare_cookies(temporary)
+            if cookie_copy:
                 options['cookiefile'] = str(cookie_copy)
             with yt_dlp.YoutubeDL(options) as downloader:
                 info = downloader.extract_info(url, download=True)
