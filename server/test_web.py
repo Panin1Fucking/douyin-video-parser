@@ -7,6 +7,20 @@ import web
 
 
 class WebsiteTest(unittest.TestCase):
+    def test_cookie_configuration_and_errors(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'cookies.txt'
+            with patch.dict(os.environ, {'DOUYIN_COOKIE_FILE': str(path)}):
+                with self.assertRaises(ValueError):
+                    web.cookie_source()
+                path.write_text('# Netscape HTTP Cookie File\n')
+                self.assertEqual(web.cookie_source(), path)
+        self.assertIn('Cookie', web.failure_message(Exception('Fresh cookies are needed')))
+        self.assertIn('403', web.failure_message(Exception('HTTP Error 403: Forbidden')))
+        self.assertNotIn('secret', web.failure_message(Exception('secret-url')))
+
     def test_login_and_download_flow(self):
         client = web.app.test_client()
         headers = {'X-Requested-With': 'VideoSave'}

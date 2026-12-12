@@ -226,4 +226,5 @@ __marimo__/
 __pycache__/
 .venv/
 server/cache/
+*cookies*.txt
 project.private.config.json

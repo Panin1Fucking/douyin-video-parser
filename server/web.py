@@ -1,10 +1,13 @@
 import hmac
 import os
 import secrets
+import shutil
+import tempfile
 import threading
 import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 from flask import Flask, jsonify, render_template, request, send_file, session
 from server import CACHE, MAX_SIZE, extract_url
 
@@ -15,6 +18,25 @@ PASSWORD = os.environ.get('SITE_PASSWORD', '')
 jobs = {}
 slots = threading.BoundedSemaphore(2)
 pool = ThreadPoolExecutor(max_workers=2)
+
+def cookie_source():
+    configured = os.environ.get('DOUYIN_COOKIE_FILE')
+    path = Path(configured or '/etc/secrets/douyin-cookies.txt')
+    if configured and not path.is_file():
+        raise ValueError('Cookie 文件不存在，请检查 Render Secret Files 配置')
+    return path if path.is_file() else None
+
+def failure_message(error):
+    detail = str(error).lower()
+    if 'cookie' in detail:
+        return '解析失败：Cookie 未配置、已失效或不被抖音接受。请更新 Render 中的 douyin-cookies.txt 后重试。'
+    if '403' in detail or 'forbidden' in detail:
+        return '解析失败：抖音拒绝服务器访问（403）。即使配置 Cookie，也可能受服务器 IP 限制。'
+    if '视频过大' in detail or '100mb' in detail:
+        return '下载失败：视频超过 100MB 上限。'
+    if 'timeout' in detail or 'timed out' in detail or '超时' in detail:
+        return '解析或下载超时，请稍后重试。'
+    return '解析失败：暂时无法取得视频，请查看 Render 运行日志中的错误原因。'
 
 @app.before_request
 def protect():
@@ -49,15 +71,25 @@ def download(token, url):
             if progress.get('downloaded_bytes', 0) > MAX_SIZE or time.time() - jobs[token]['created'] > 180:
                 raise ValueError('视频过大或超时')
         options = {'outtmpl': str(target), 'format': 'best[ext=mp4][vcodec!=none][acodec!=none]', 'noplaylist': True, 'max_filesize': MAX_SIZE, 'socket_timeout': 15, 'retries': 1, 'quiet': True, 'progress_hooks': [limit]}
-        with yt_dlp.YoutubeDL(options) as downloader:
-            info = downloader.extract_info(url, download=True)
+        # yt-dlp writes its cookie jar on exit. Copy read-only Render secrets
+        # into an isolated temporary directory for each concurrent task.
+        with tempfile.TemporaryDirectory(prefix='douyin-session-') as temporary:
+            source = cookie_source()
+            if source:
+                cookie_copy = Path(temporary) / 'cookies.txt'
+                shutil.copyfile(source, cookie_copy)
+                options['cookiefile'] = str(cookie_copy)
+            with yt_dlp.YoutubeDL(options) as downloader:
+                info = downloader.extract_info(url, download=True)
         if not target.exists() or not 0 < target.stat().st_size <= MAX_SIZE:
             raise ValueError('没有可下载的视频')
         jobs[token].update(status='done', title=info.get('title') or '抖音视频', path='/media/' + target.name)
-    except Exception:
+    except Exception as error:
         for path in CACHE.glob(token + '*'):
             path.unlink(missing_ok=True)
-        jobs[token].update(status='error', error='解析失败：视频可能需要登录、受平台限制或暂不支持。请尝试抖音自带的保存功能。')
+        # Never expose exception text: it can contain signed media URLs.
+        app.logger.warning('Video task %s failed (%s)', token, type(error).__name__)
+        jobs[token].update(status='error', error=failure_message(error))
     finally:
         slots.release()
 
